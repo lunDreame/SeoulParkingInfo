@@ -63,7 +63,6 @@ async def get_parking_lots(
             pklt_cd=pklt_cd,
             prk_now_info_pvsn_yn=prk_now_info_pvsn_yn
         )
-        
         filtered_data = result['data']
         
         if pklt_knd_nm:
@@ -85,8 +84,8 @@ async def get_parking_lots(
             except Exception as e:
                 logger.warning(f"Failed to parse parking lot item: {e}")
                 continue
-        
-        return ParkingLotResponse(total=len(filtered_data), data=parking_lot_models)
+                
+        return ParkingLotResponse(total=result['total'], data=parking_lot_models)
     
     except Exception as e:
         logger.error(f"Error retrieving parking lots: {e}")
@@ -154,7 +153,7 @@ async def search_parking_lots_by_name(
                 logger.warning(f"Failed to parse parking lot item: {e}")
                 continue
         
-        return ParkingLotResponse(total=len(filtered_data), data=parking_lot_models)
+        return ParkingLotResponse(total=result['total'], data=parking_lot_models)
     
     except Exception as e:
         logger.error(f"Error searching parking lots: {e}")

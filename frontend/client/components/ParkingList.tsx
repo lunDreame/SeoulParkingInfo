@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { Search, Filter, Loader2, MapPin, Navigation } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -31,8 +31,9 @@ export default function ParkingList() {
   const [userLocation, setUserLocation] = useState<Location | null>(null);
   const [locationError, setLocationError] = useState<string | null>(null);
   const [useNearby, setUseNearby] = useState(false);
-  const [currentEndIndex, setCurrentEndIndex] = useState(50);
+  const [currentEndIndex, setCurrentEndIndex] = useState(100);
   const [hasMore, setHasMore] = useState(false);
+  const currentEndIndexRef = useRef(100);
 
   const getCurrentLocation = useCallback(() => {
     if (!navigator.geolocation) {
@@ -59,8 +60,24 @@ export default function ParkingList() {
   const fetchData = useCallback(async (append: boolean = false) => {
     try {
       setLoading(true);
-      const startIndex = append ? currentEndIndex + 1 : 1;
-      const endIndex = append ? currentEndIndex + 50 : 50;
+
+      let startIndex: number;
+      let endIndex: number;
+
+      if (append) {
+        const currentEnd = currentEndIndexRef.current;
+        startIndex = currentEnd + 1;
+        endIndex = currentEnd + 100;
+      } else {
+        startIndex = 1;
+        endIndex = 100;
+      }
+
+      if (endIndex <= startIndex) {
+        setLoading(false);
+        setHasMore(false);
+        return;
+      }
 
       let response: ParkingListResponse;
 
@@ -94,28 +111,47 @@ export default function ParkingList() {
           .slice(0, 50);
       }
 
+      const requestedCount = endIndex - startIndex + 1;
+
       if (append) {
         setLots((prev) => {
           const existingIds = new Set(prev.map(lot => lot.pklt_cd).filter(Boolean));
-          const newLots = processedLots.filter(lot => lot.pklt_cd && !existingIds.has(lot.pklt_cd));
-          return [...prev, ...newLots];
-        });
-        setCurrentEndIndex(endIndex);
-      } else {
-        setLots(processedLots);
-        setCurrentEndIndex(50);
-      }
 
-      setHasMore(response.total > endIndex && endIndex < 1000);
+          const newLots = processedLots.filter(lot => {
+            if (!lot.pklt_cd) return true;
+            const isDuplicate = existingIds.has(lot.pklt_cd);
+            return !isDuplicate;
+          });
+
+          const updatedLots = [...prev, ...newLots];
+
+          currentEndIndexRef.current = endIndex;
+          setCurrentEndIndex(endIndex);
+
+          const actualLoaded = updatedLots.length;
+          const hasMoreData = response.total > endIndex && endIndex < 1000;
+          setHasMore(hasMoreData);
+
+          return updatedLots;
+        });
+      } else {
+        currentEndIndexRef.current = endIndex;
+        setLots(processedLots);
+        setCurrentEndIndex(endIndex);
+
+        const hasMoreData = response.total > endIndex && endIndex < 1000;
+        setHasMore(hasMoreData);
+      }
     } catch (error) {
       console.error("Failed to fetch parking lots:", error);
     } finally {
       setLoading(false);
     }
-  }, [searchQuery, selectedType, selectedFeeType, useNearby, userLocation, currentEndIndex]);
+  }, [searchQuery, selectedType, selectedFeeType, useNearby, userLocation]);
 
   useEffect(() => {
-    setCurrentEndIndex(50);
+    currentEndIndexRef.current = 100;
+    setCurrentEndIndex(100);
     fetchData(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchQuery, selectedType, selectedFeeType, useNearby, userLocation]);
@@ -127,7 +163,7 @@ export default function ParkingList() {
       return index === self.findIndex((l) => l.pklt_cd === lot.pklt_cd);
     }
     // For lots without pklt_cd, use index and name combination
-    return index === self.findIndex((l, i) => 
+    return index === self.findIndex((l, i) =>
       !l.pklt_cd && i === index && l.pklt_nm === lot.pklt_nm
     );
   });
@@ -311,9 +347,9 @@ export default function ParkingList() {
         <>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 animate-fade-in">
             {filteredLots.map((lot, index) => (
-              <ParkingCard 
-                key={lot.pklt_cd ? `parking-${lot.pklt_cd}` : `parking-${index}-${lot.pklt_nm}`} 
-                parking={lot} 
+              <ParkingCard
+                key={lot.pklt_cd ? `parking-${lot.pklt_cd}` : `parking-${index}-${lot.pklt_nm}`}
+                parking={lot}
               />
             ))}
           </div>
@@ -323,7 +359,9 @@ export default function ParkingList() {
             <div className="flex justify-center pt-6">
               <Button
                 variant="outline"
-                onClick={() => fetchData(true)}
+                onClick={() => {
+                  fetchData(true);
+                }}
                 disabled={loading}
                 className="gap-2"
               >

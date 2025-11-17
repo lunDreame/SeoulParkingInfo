@@ -34,6 +34,7 @@ def parse_xml_response(xml_content: str) -> Dict:
         
         rows = root.findall(".//row")
         data = []
+        seen_ids = set()
         
         for row in rows:
             item = {}
@@ -63,6 +64,13 @@ def parse_xml_response(xml_content: str) -> Dict:
                         item[tag] = text
                 else:
                     item[tag] = None
+            
+            pklt_cd = item.get('pklt_cd')
+            if pklt_cd and pklt_cd in seen_ids:
+                continue
+            
+            if pklt_cd:
+                seen_ids.add(pklt_cd)
             
             data.append(item)
         
